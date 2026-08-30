@@ -41,4 +41,4 @@ npm run build:exe   # 便携 EXE
 
 ## 许可
 
-采用 MIT License。Pi Web 及其资源仍遵循各自许可，详情见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+采用 MIT License。Pi Web 仍遵循其自身许可，详情见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

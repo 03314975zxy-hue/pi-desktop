@@ -4,7 +4,7 @@
 
 Pi Desktop is an unofficial desktop wrapper for the separately installed [`@agegr/pi-web`](https://github.com/agegr/pi-web) package. Pi Web is not embedded in `Pi Desktop.exe`.
 
-The Pi Web application icon is included and used under the following license:
+Earlier repository revisions included the Pi Web application icon. Current releases use an original Pi Desktop icon. Pi Web and its historical icon are provided under the following license:
 
 ```text
 MIT License

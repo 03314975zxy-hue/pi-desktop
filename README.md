@@ -41,4 +41,4 @@ npm run build:exe   # Portable EXE
 
 ## License
 
-MIT. Pi Web and its assets remain subject to their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. Pi Web remains subject to its own license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
