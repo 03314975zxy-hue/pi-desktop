@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-一个基于 [Pi Web](https://github.com/agegr/pi-web) 的轻量 Windows 桌面程序。
+一个基于 [Pi Web](https://github.com/agegr/pi-web) 的非官方轻量 Windows 桌面程序。
 
 Pi Desktop 不内置 Pi Web，而是在本机启动全局安装的 Pi Web，并通过独立桌面窗口打开。
 

@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A lightweight Windows desktop wrapper for [Pi Web](https://github.com/agegr/pi-web).
+An unofficial, lightweight Windows desktop wrapper for [Pi Web](https://github.com/agegr/pi-web).
 
 Pi Desktop does not bundle Pi Web. It starts the globally installed Pi Web package on your computer and opens it in a dedicated desktop window.
 

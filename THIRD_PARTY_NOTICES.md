@@ -2,14 +2,34 @@
 
 ## Pi Web
 
-This launcher interoperates with the separately installed `@agegr/pi-web` package and uses its application icon.
+Pi Desktop is an unofficial desktop wrapper for the separately installed [`@agegr/pi-web`](https://github.com/agegr/pi-web) package. Pi Web is not embedded in `Pi Desktop.exe`.
 
-- Project: https://github.com/agegr/pi-web
-- Copyright: Pi Web contributors
-- License: MIT
+The Pi Web application icon is included and used under the following license:
 
-The full Pi Web package, including its license text, remains in the user's npm installation. Pi Web is not embedded in `Pi Desktop.exe`.
+```text
+MIT License
+
+Copyright (c) 2026 agegr
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Tauri
 
-The executable is built with Tauri and its transitive dependencies. Their notices and source links are available from the corresponding crates on https://crates.io/.
+The executable is built with Tauri and its transitive dependencies. Their license information and source links are available from the corresponding crates on [crates.io](https://crates.io/).
