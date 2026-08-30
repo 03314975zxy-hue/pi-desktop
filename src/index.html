@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN" data-state="loading">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#244c52" />
+    <link rel="icon" href="assets/pi-web.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <title>Pi Desktop</title>
+    <script type="module" src="main.js" defer></script>
+  </head>
+  <body>
+    <main class="stage">
+      <section class="launcher" aria-live="polite">
+        <div class="wordmark" aria-label="Pi Desktop">
+          <span class="wordmark__rule"></span>
+          <span>PI / DESKTOP</span>
+          <span class="wordmark__build">LOCAL</span>
+        </div>
+
+        <div class="signal" aria-hidden="true">
+          <span class="signal__orbit signal__orbit--outer"></span>
+          <span class="signal__orbit signal__orbit--inner"></span>
+          <span class="signal__packet signal__packet--one"></span>
+          <span class="signal__packet signal__packet--two"></span>
+          <span class="signal__packet signal__packet--three"></span>
+          <div class="signal__core">
+            <img src="assets/pi-web.png" alt="" />
+          </div>
+        </div>
+
+        <div class="copy copy--loading">
+          <p class="eyebrow">LOCAL AGENT WORKSPACE</p>
+          <h1 id="launch-title">正在准备你的工作台</h1>
+          <p class="status" role="status">
+            <span class="status__pulse" aria-hidden="true"></span>
+            <span id="status-text">正在检查本机环境</span>
+          </p>
+        </div>
+
+        <div class="copy copy--check">
+          <p id="check-eyebrow" class="eyebrow">FIRST RUN / SYSTEM CHECK</p>
+          <h1 id="check-title">环境检查完成</h1>
+          <p id="check-message" class="check-message"></p>
+
+          <div id="component-list" class="components" aria-label="组件状态"></div>
+
+          <p id="update-check-message" class="update-check-message"></p>
+
+          <section id="command-panel" class="command-panel" hidden>
+            <div class="command-panel__heading">
+              <span>建议命令</span>
+              <button id="copy-commands" class="copy-button" type="button">复制全部</button>
+            </div>
+            <div id="command-list" class="command-list"></div>
+            <p class="command-panel__hint">执行完成后，关闭并重新打开 Pi Desktop。</p>
+          </section>
+
+          <div class="actions">
+            <button id="continue-button" class="primary-button" type="button" hidden>
+              进入工作台
+            </button>
+          </div>
+        </div>
+
+        <div class="copy copy--error" role="alert">
+          <p class="eyebrow">STARTUP CHECK</p>
+          <h1 id="error-title">Pi Desktop 没有成功启动</h1>
+          <p id="error-details" class="error-details"></p>
+          <div class="install-note">
+            <span>可以查看日志定位问题，修复后重新打开 Pi Desktop。</span>
+          </div>
+        </div>
+
+        <footer class="footnote" aria-label="连接信息">
+          <span><i class="footnote__dot"></i>仅连接本机</span>
+          <span>每 24 小时检查更新</span>
+          <span>配置与终端版 Pi 共用</span>
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>

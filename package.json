@@ -1,0 +1,16 @@
+{
+  "name": "pi-desktop",
+  "private": true,
+  "version": "0.3.2",
+  "description": "A lightweight Windows desktop shell for Pi Web",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:exe": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/build-exe.ps1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Core window permissions for the local startup screen only",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
