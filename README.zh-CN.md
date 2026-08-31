@@ -4,7 +4,7 @@
 
 一个基于 [Pi Web](https://github.com/agegr/pi-web) 的非官方轻量 Windows 桌面程序。
 
-Pi Desktop 不将 Pi Web 打包进安装程序，而是检测并启动本机全局安装的 Pi Web；缺失或有更新时会提供相应的安装或更新命令。
+Pi Desktop 不将 Pi Web 打包进安装程序，而是自动部署或更新所需的本机组件，然后通过独立桌面窗口启动 Pi Web。
 
 ## 下载
 
@@ -15,6 +15,7 @@ Pi Desktop 不将 Pi Web 打包进安装程序，而是检测并启动本机全�
 ## 功能
 
 - 启动时检查 Node.js、Pi、Pi Web 及可用更新
+- 自动安装缺失组件并应用可用更新
 - 本机环境正常时自动进入工作台
 - 共用 Pi 的模型、凭据、配置和会话
 - Pi Web 仅绑定到 `127.0.0.1`
@@ -24,18 +25,8 @@ Pi Desktop 不将 Pi Web 打包进安装程序，而是检测并启动本机全�
 
 - Windows 10 或 11（x64）
 - Microsoft Edge WebView2 Runtime
-- Node.js 22.19.0 或更高版本
-- Pi Web：
-
-```powershell
-npm install -g @agegr/pi-web@latest
-```
-
-Pi CLI 为可选组件：
-
-```powershell
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest
-```
+- 可用的网络连接
+- Node.js 缺失时需要 Windows 程序包管理器（`winget`）
 
 ## 构建
 

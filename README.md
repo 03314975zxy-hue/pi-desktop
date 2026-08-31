@@ -4,7 +4,7 @@
 
 An unofficial, lightweight Windows desktop wrapper for [Pi Web](https://github.com/agegr/pi-web).
 
-Pi Desktop does not bundle Pi Web. It detects and launches the globally installed package, checks for updates, and provides install or update commands when action is needed.
+Pi Desktop does not bundle Pi Web. It automatically deploys or updates the required local components, then launches Pi Web in a dedicated desktop window.
 
 ## Download
 
@@ -15,6 +15,7 @@ The installer is currently unsigned, so Windows SmartScreen may show an unknown 
 ## Features
 
 - Checks Node.js, Pi, Pi Web, and available updates at startup
+- Automatically installs missing components and applies available updates
 - Opens automatically when the local environment is ready
 - Shares Pi models, credentials, configuration, and sessions
 - Binds Pi Web to `127.0.0.1` only
@@ -24,18 +25,8 @@ The installer is currently unsigned, so Windows SmartScreen may show an unknown 
 
 - Windows 10 or 11 (x64)
 - Microsoft Edge WebView2 Runtime
-- Node.js 22.19.0 or newer
-- Pi Web:
-
-```powershell
-npm install -g @agegr/pi-web@latest
-```
-
-The Pi CLI is optional:
-
-```powershell
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest
-```
+- Internet access
+- Windows Package Manager (`winget`) when Node.js is missing
 
 ## Build
 

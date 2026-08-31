@@ -17,8 +17,10 @@ const PI_PACKAGE_PATH: &str = "@earendil-works/pi-coding-agent";
 const PI_WEB_PACKAGE: &str = "@agegr/pi-web";
 const PI_WEB_PACKAGE_PATH: &str = "@agegr/pi-web";
 const NPM_REGISTRY: &str = "https://registry.npmjs.org/";
+const NPM_REGISTRY_ARG: &str = "--registry=https://registry.npmjs.org/";
 const UPDATE_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(12);
+const MAINTENANCE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const MINIMUM_NODE_MAJOR: u64 = 22;
 const MINIMUM_NODE_MINOR: u64 = 19;
 const MINIMUM_NODE_PATCH: u64 = 0;
@@ -28,6 +30,8 @@ const INSTALL_PI_COMMAND: &str =
     "npm install -g --ignore-scripts @earendil-works/pi-coding-agent@latest";
 const UPDATE_PI_COMMAND: &str = "pi update";
 const INSTALL_PI_WEB_COMMAND: &str = "npm install -g @agegr/pi-web@latest";
+const PI_LATEST_SPEC: &str = "@earendil-works/pi-coding-agent@latest";
+const PI_WEB_LATEST_SPEC: &str = "@agegr/pi-web@latest";
 
 #[derive(Debug)]
 pub(crate) struct PiWebInstall {
@@ -41,8 +45,43 @@ pub(crate) struct Inspection {
     pub(crate) node: Option<PathBuf>,
     pub(crate) pi_web: Option<PiWebInstall>,
     pub(crate) report: EnvironmentReport,
+    pub(crate) maintenance_actions: Vec<MaintenanceAction>,
     pub(crate) should_pause: bool,
     pub(crate) diagnostics: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MaintenanceAction {
+    InstallNode,
+    UpdateNode,
+    InstallPi,
+    UpdatePi,
+    InstallPiWeb,
+    UpdatePiWeb,
+}
+
+impl MaintenanceAction {
+    pub(crate) const fn status_message(self) -> &'static str {
+        match self {
+            Self::InstallNode => "正在自动安装 Node.js",
+            Self::UpdateNode => "正在自动更新 Node.js",
+            Self::InstallPi => "正在自动安装 Pi",
+            Self::UpdatePi => "正在自动更新 Pi",
+            Self::InstallPiWeb => "正在自动安装 Pi Web",
+            Self::UpdatePiWeb => "正在自动更新 Pi Web",
+        }
+    }
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::InstallNode => "安装 Node.js",
+            Self::UpdateNode => "更新 Node.js",
+            Self::InstallPi => "安装 Pi",
+            Self::UpdatePi => "更新 Pi",
+            Self::InstallPiWeb => "安装 Pi Web",
+            Self::UpdatePiWeb => "更新 Pi Web",
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -212,6 +251,11 @@ pub(crate) fn inspect(state_path: &Path) -> Inspection {
         && pi_web_component.state != ComponentState::Missing;
     let can_continue = runtime_node.is_some() && pi_web_package.is_some();
     let should_pause = startup_should_pause(all_setup, updates_available);
+    let maintenance_actions = planned_maintenance_actions(
+        node_component.state,
+        pi_component.state,
+        pi_web_component.state,
+    );
 
     persisted.setup_complete = all_setup;
     if let Err(error) = save_state(state_path, &persisted) {
@@ -249,6 +293,7 @@ pub(crate) fn inspect(state_path: &Path) -> Inspection {
             continue_label,
             server_url: None,
         },
+        maintenance_actions,
         should_pause,
         diagnostics,
     }
@@ -256,6 +301,136 @@ pub(crate) fn inspect(state_path: &Path) -> Inspection {
 
 fn startup_should_pause(all_setup: bool, updates_available: bool) -> bool {
     !all_setup || updates_available
+}
+
+fn planned_maintenance_actions(
+    node: ComponentState,
+    pi: ComponentState,
+    pi_web: ComponentState,
+) -> Vec<MaintenanceAction> {
+    let mut actions = Vec::new();
+
+    match node {
+        ComponentState::Missing => actions.push(MaintenanceAction::InstallNode),
+        ComponentState::Blocked => actions.push(MaintenanceAction::UpdateNode),
+        ComponentState::Ready | ComponentState::UpdateAvailable => {}
+    }
+    match pi {
+        ComponentState::Missing => actions.push(MaintenanceAction::InstallPi),
+        ComponentState::UpdateAvailable => actions.push(MaintenanceAction::UpdatePi),
+        ComponentState::Ready | ComponentState::Blocked => {}
+    }
+    match pi_web {
+        ComponentState::Missing => actions.push(MaintenanceAction::InstallPiWeb),
+        ComponentState::UpdateAvailable => actions.push(MaintenanceAction::UpdatePiWeb),
+        ComponentState::Ready | ComponentState::Blocked => {}
+    }
+
+    actions
+}
+
+pub(crate) fn run_maintenance(action: MaintenanceAction) -> Result<String> {
+    match action {
+        MaintenanceAction::InstallNode | MaintenanceAction::UpdateNode => {
+            run_node_maintenance(action)
+        }
+        MaintenanceAction::InstallPi
+        | MaintenanceAction::UpdatePi
+        | MaintenanceAction::InstallPiWeb
+        | MaintenanceAction::UpdatePiWeb => run_npm_maintenance(action),
+    }
+}
+
+fn run_node_maintenance(action: MaintenanceAction) -> Result<String> {
+    let winget = resolve_winget()?;
+    let operation = if action == MaintenanceAction::InstallNode {
+        "install"
+    } else {
+        "upgrade"
+    };
+    let mut command = Command::new(&winget);
+    command
+        .args([
+            operation,
+            "--id",
+            "OpenJS.NodeJS.LTS",
+            "--exact",
+            "--source",
+            "winget",
+            "--accept-package-agreements",
+            "--accept-source-agreements",
+            "--disable-interactivity",
+            "--silent",
+        ])
+        .env("NO_COLOR", "1")
+        .stdin(Stdio::null());
+    hide_console(&mut command);
+    run_maintenance_command(&mut command, action.label())
+}
+
+fn run_npm_maintenance(action: MaintenanceAction) -> Result<String> {
+    let node = resolve_node().context("自动安装或更新 npm 包时未找到 Node.js")?;
+    let npm_cli = resolve_npm_cli(&node).ok_or_else(|| anyhow!("未找到 npm CLI"))?;
+    let package = match action {
+        MaintenanceAction::InstallPi | MaintenanceAction::UpdatePi => PI_LATEST_SPEC,
+        MaintenanceAction::InstallPiWeb | MaintenanceAction::UpdatePiWeb => PI_WEB_LATEST_SPEC,
+        MaintenanceAction::InstallNode | MaintenanceAction::UpdateNode => {
+            bail!("Node.js 维护操作不能通过 npm 执行")
+        }
+    };
+
+    let mut command = Command::new(&node);
+    command
+        .arg(&npm_cli)
+        .args([
+            "install",
+            "--global",
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            "--no-progress",
+            "--loglevel=error",
+            NPM_REGISTRY_ARG,
+            package,
+        ])
+        .env("NO_COLOR", "1")
+        .env("NPM_CONFIG_UPDATE_NOTIFIER", "false")
+        .env_remove("NODE_OPTIONS")
+        .stdin(Stdio::null());
+    hide_console(&mut command);
+    run_maintenance_command(&mut command, action.label())
+}
+
+fn run_maintenance_command(command: &mut Command, label: &str) -> Result<String> {
+    let output = output_with_timeout(command, MAINTENANCE_TIMEOUT)
+        .with_context(|| format!("{label}未能完成"))?;
+    let details = bounded_command_output(&output.stdout, &output.stderr);
+    if !output.status.success() {
+        bail!(
+            "{label}失败（{}）{}",
+            output.status,
+            if details.is_empty() {
+                String::new()
+            } else {
+                format!("：{details}")
+            }
+        );
+    }
+
+    Ok(if details.is_empty() {
+        format!("{label}已完成")
+    } else {
+        details
+    })
+}
+
+fn bounded_command_output(stdout: &[u8], stderr: &[u8]) -> String {
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(stdout),
+        String::from_utf8_lossy(stderr)
+    );
+    text.trim().chars().take(4_000).collect()
 }
 
 fn report_copy(
@@ -434,6 +609,21 @@ fn version_is_newer(latest: &str, installed: &str) -> bool {
         (Ok(latest), Ok(installed)) => latest > installed,
         _ => false,
     }
+}
+
+fn resolve_winget() -> Result<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(local_app_data) = env::var_os("LOCALAPPDATA") {
+        candidates.push(PathBuf::from(local_app_data).join("Microsoft/WindowsApps/winget.exe"));
+    }
+    if let Some(path) = env::var_os("PATH") {
+        candidates.extend(env::split_paths(&path).map(|directory| directory.join("winget.exe")));
+    }
+
+    candidates
+        .into_iter()
+        .find(|candidate| candidate.is_file())
+        .ok_or_else(|| anyhow!("未找到 winget，无法自动安装或更新 Node.js"))
 }
 
 fn resolve_node() -> Result<PathBuf> {
@@ -685,14 +875,61 @@ mod tests {
     use semver::Version;
 
     use super::{
-        node_version_is_supported, package_component, startup_should_pause, version_is_newer,
-        ComponentState, PackageInstall,
+        node_version_is_supported, package_component, planned_maintenance_actions,
+        startup_should_pause, version_is_newer, ComponentState, MaintenanceAction, PackageInstall,
     };
     use std::path::PathBuf;
 
     #[test]
     fn startup_should_not_pause_when_all_components_are_current() {
         assert!(!startup_should_pause(true, false));
+    }
+
+    #[test]
+    fn maintenance_plan_should_install_missing_components() {
+        let actions = planned_maintenance_actions(
+            ComponentState::Missing,
+            ComponentState::Missing,
+            ComponentState::Missing,
+        );
+
+        assert_eq!(
+            actions,
+            vec![
+                MaintenanceAction::InstallNode,
+                MaintenanceAction::InstallPi,
+                MaintenanceAction::InstallPiWeb,
+            ]
+        );
+    }
+
+    #[test]
+    fn maintenance_plan_should_update_outdated_components() {
+        let actions = planned_maintenance_actions(
+            ComponentState::Blocked,
+            ComponentState::UpdateAvailable,
+            ComponentState::UpdateAvailable,
+        );
+
+        assert_eq!(
+            actions,
+            vec![
+                MaintenanceAction::UpdateNode,
+                MaintenanceAction::UpdatePi,
+                MaintenanceAction::UpdatePiWeb,
+            ]
+        );
+    }
+
+    #[test]
+    fn maintenance_plan_should_skip_current_components() {
+        let actions = planned_maintenance_actions(
+            ComponentState::Ready,
+            ComponentState::Ready,
+            ComponentState::Ready,
+        );
+
+        assert!(actions.is_empty());
     }
 
     #[test]

@@ -137,6 +137,46 @@ fn launch(
         append_log(log_path, diagnostic)?;
     }
 
+    let mut failed_maintenance = None;
+    if !inspection.maintenance_actions.is_empty() {
+        append_log(log_path, "检测到待处理组件，开始自动安装或更新")?;
+        for action in inspection.maintenance_actions.iter().copied() {
+            if state.is_shutting_down() {
+                return Ok(());
+            }
+
+            show_status(window, action.status_message())?;
+            append_log(log_path, action.status_message())?;
+            match environment::run_maintenance(action) {
+                Ok(output) => append_log(log_path, &format!("{}: {output}", action.label()))?,
+                Err(error) => {
+                    append_log(log_path, &format!("{}失败: {error:#}", action.label()))?;
+                    failed_maintenance = Some(action);
+                    break;
+                }
+            }
+        }
+
+        show_status(window, "正在重新检查本机环境与版本")?;
+        inspection = environment::inspect(state_path);
+        for diagnostic in &inspection.diagnostics {
+            append_log(log_path, diagnostic)?;
+        }
+
+        if inspection.should_pause {
+            inspection.report.title = "自动安装或更新未完成".to_owned();
+            inspection.report.message = failed_maintenance.map_or_else(
+                || "仍有组件需要处理，可使用下方命令完成后重新打开。".to_owned(),
+                |action| {
+                    format!(
+                        "{}未能自动完成，可使用下方命令处理后重新打开。",
+                        action.label()
+                    )
+                },
+            );
+        }
+    }
+
     let server_url = match (&inspection.node, &inspection.pi_web) {
         (Some(node), Some(pi_web)) => {
             append_log(
