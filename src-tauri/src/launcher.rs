@@ -24,6 +24,7 @@ const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
 pub(crate) struct LauncherState {
     server: Mutex<Option<ServerProcess>>,
     workspace_port: Mutex<Option<u16>>,
+    user_action_running: AtomicBool,
     shutting_down: AtomicBool,
 }
 
@@ -91,9 +92,26 @@ impl LauncherState {
         self.stop_server();
     }
 
+    fn begin_user_action(&self) -> Result<()> {
+        self.user_action_running
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .map(|_| ())
+            .map_err(|_| anyhow!("已有安装或启动操作正在进行"))
+    }
+
+    fn finish_user_action(&self) {
+        self.user_action_running.store(false, Ordering::Release);
+    }
+
     fn is_shutting_down(&self) -> bool {
         self.shutting_down.load(Ordering::Acquire)
     }
+}
+
+#[derive(Clone, Copy)]
+enum UserAction {
+    InstallComponents,
+    ContinueToWorkspace,
 }
 
 pub(crate) fn spawn(
@@ -132,71 +150,196 @@ fn launch(
     append_log(log_path, "Pi Desktop 正在启动")?;
 
     show_status(window, "正在检查 Node.js、Pi、Pi Web 与可用更新")?;
-    let mut inspection = environment::inspect(state_path);
+    let inspection = environment::inspect(state_path);
+    for diagnostic in &inspection.diagnostics {
+        append_log(log_path, diagnostic)?;
+    }
+
+    if inspection.should_pause {
+        show_environment(window, &inspection.report)?;
+        append_log(log_path, "检测到待处理组件，等待用户确认")?;
+        return Ok(());
+    }
+
+    open_workspace(window, state, log_path, &inspection)
+}
+
+pub(crate) fn startup_page_is_trusted(url: &tauri::Url) -> bool {
+    let trusted_origin = matches!(
+        (url.scheme(), url.host_str()),
+        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))
+    );
+    trusted_origin
+        && matches!(url.path(), "/" | "/index.html")
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+}
+
+pub(crate) fn spawn_install_components(
+    window: WebviewWindow,
+    state: Arc<LauncherState>,
+    log_path: PathBuf,
+    state_path: PathBuf,
+) -> Result<()> {
+    spawn_user_action(
+        window,
+        state,
+        log_path,
+        state_path,
+        UserAction::InstallComponents,
+    )
+}
+
+pub(crate) fn spawn_continue_to_workspace(
+    window: WebviewWindow,
+    state: Arc<LauncherState>,
+    log_path: PathBuf,
+    state_path: PathBuf,
+) -> Result<()> {
+    spawn_user_action(
+        window,
+        state,
+        log_path,
+        state_path,
+        UserAction::ContinueToWorkspace,
+    )
+}
+
+fn spawn_user_action(
+    window: WebviewWindow,
+    state: Arc<LauncherState>,
+    log_path: PathBuf,
+    state_path: PathBuf,
+    action: UserAction,
+) -> Result<()> {
+    state.begin_user_action()?;
+    let thread_state = Arc::clone(&state);
+    let spawn_result = thread::Builder::new()
+        .name("pi-desktop-user-action".to_owned())
+        .spawn(move || {
+            let result = match action {
+                UserAction::InstallComponents => {
+                    install_components(&window, &thread_state, &log_path, &state_path)
+                }
+                UserAction::ContinueToWorkspace => {
+                    continue_to_workspace(&window, &thread_state, &log_path, &state_path)
+                }
+            };
+
+            if let Err(error) = result {
+                thread_state.stop_server();
+                let details = format!("{error:#}\n\n日志：{}", log_path.display());
+                let _ = append_log(&log_path, &format!("用户操作失败: {error:#}"));
+                if !thread_state.is_shutting_down() {
+                    let _ = show_error(&window, "操作未能完成", &details);
+                }
+            }
+            thread_state.finish_user_action();
+        });
+
+    if let Err(error) = spawn_result {
+        state.finish_user_action();
+        return Err(error).context("无法创建用户确认操作线程");
+    }
+    Ok(())
+}
+
+fn install_components(
+    window: &WebviewWindow,
+    state: &LauncherState,
+    log_path: &Path,
+    state_path: &Path,
+) -> Result<()> {
+    append_log(log_path, "用户已确认安装或更新组件")?;
+    let inspection = environment::inspect(state_path);
     for diagnostic in &inspection.diagnostics {
         append_log(log_path, diagnostic)?;
     }
 
     let mut failed_maintenance = None;
-    if !inspection.maintenance_actions.is_empty() {
-        append_log(log_path, "检测到待处理组件，开始自动安装或更新")?;
-        for action in inspection.maintenance_actions.iter().copied() {
-            if state.is_shutting_down() {
-                return Ok(());
-            }
-
-            show_status(window, action.status_message())?;
-            append_log(log_path, action.status_message())?;
-            match environment::run_maintenance(action) {
-                Ok(output) => append_log(log_path, &format!("{}: {output}", action.label()))?,
-                Err(error) => {
-                    append_log(log_path, &format!("{}失败: {error:#}", action.label()))?;
-                    failed_maintenance = Some(action);
-                    break;
-                }
-            }
+    for action in inspection.maintenance_actions.iter().copied() {
+        if state.is_shutting_down() {
+            return Ok(());
         }
 
-        show_status(window, "正在重新检查本机环境与版本")?;
-        inspection = environment::inspect(state_path);
-        for diagnostic in &inspection.diagnostics {
-            append_log(log_path, diagnostic)?;
-        }
-
-        if inspection.should_pause {
-            inspection.report.title = "自动安装或更新未完成".to_owned();
-            inspection.report.message = failed_maintenance.map_or_else(
-                || "仍有组件需要处理，可使用下方命令完成后重新打开。".to_owned(),
-                |action| {
-                    format!(
-                        "{}未能自动完成，可使用下方命令处理后重新打开。",
-                        action.label()
-                    )
-                },
-            );
+        show_status(window, action.status_message())?;
+        append_log(log_path, action.status_message())?;
+        match environment::run_maintenance(action) {
+            Ok(output) => append_log(log_path, &format!("{}: {output}", action.label()))?,
+            Err(error) => {
+                append_log(log_path, &format!("{}失败: {error:#}", action.label()))?;
+                failed_maintenance = Some(action);
+                break;
+            }
         }
     }
 
-    let server_url = match (&inspection.node, &inspection.pi_web) {
-        (Some(node), Some(pi_web)) => {
-            append_log(
-                log_path,
-                &format!("Pi Web {}: {}", pi_web.version, pi_web.root.display()),
-            )?;
-            show_status(window, "环境检查完成，正在启动本地工作台")?;
-            Some(start_server(node, pi_web, state, log_path)?)
-        }
-        _ => None,
-    };
-    inspection.report.server_url.clone_from(&server_url);
+    show_status(window, "正在重新检查本机环境与版本")?;
+    let mut inspection = environment::inspect(state_path);
+    for diagnostic in &inspection.diagnostics {
+        append_log(log_path, diagnostic)?;
+    }
 
-    if inspection.should_pause || server_url.is_none() {
+    if inspection.should_pause {
+        inspection.report.title = "安装或更新未完成".to_owned();
+        inspection.report.message = failed_maintenance.map_or_else(
+            || "仍有组件需要处理，可以重试或使用下方备用命令。".to_owned(),
+            |action| format!("{}未能完成，可以重试或使用下方备用命令。", action.label()),
+        );
         show_environment(window, &inspection.report)?;
-        append_log(log_path, "已显示首次启动或更新检查结果")?;
         return Ok(());
     }
 
-    let url = server_url.ok_or_else(|| anyhow!("Pi Web 本地地址不存在"))?;
+    open_workspace(window, state, log_path, &inspection)
+}
+
+fn continue_to_workspace(
+    window: &WebviewWindow,
+    state: &LauncherState,
+    log_path: &Path,
+    state_path: &Path,
+) -> Result<()> {
+    append_log(log_path, "用户选择暂时跳过安装或更新")?;
+    show_status(window, "正在启动本地工作台")?;
+    let mut inspection = environment::inspect(state_path);
+    for diagnostic in &inspection.diagnostics {
+        append_log(log_path, diagnostic)?;
+    }
+
+    if !inspection.report.can_continue {
+        inspection.report.title = "暂时无法进入工作台".to_owned();
+        inspection.report.message = "请先点击安装按钮补齐必要组件。".to_owned();
+        show_environment(window, &inspection.report)?;
+        return Ok(());
+    }
+
+    open_workspace(window, state, log_path, &inspection)
+}
+
+fn open_workspace(
+    window: &WebviewWindow,
+    state: &LauncherState,
+    log_path: &Path,
+    inspection: &environment::Inspection,
+) -> Result<()> {
+    let node = inspection
+        .node
+        .as_deref()
+        .ok_or_else(|| anyhow!("未找到可用的 Node.js"))?;
+    let pi_web = inspection
+        .pi_web
+        .as_ref()
+        .ok_or_else(|| anyhow!("未找到可用的 Pi Web"))?;
+
+    append_log(
+        log_path,
+        &format!("Pi Web {}: {}", pi_web.version, pi_web.root.display()),
+    )?;
+    show_status(window, "环境检查完成，正在启动本地工作台")?;
+    let url = start_server(node, pi_web, state, log_path)?;
     navigate_to_workspace(window, &url)?;
     append_log(log_path, "Pi Web 已在桌面窗口中打开")?;
     Ok(())
@@ -384,7 +527,28 @@ fn show_error(window: &WebviewWindow, message: &str, details: &str) -> Result<()
 
 #[cfg(test)]
 mod tests {
-    use super::parse_http_status;
+    use super::{parse_http_status, startup_page_is_trusted};
+
+    #[test]
+    fn startup_page_should_trust_tauri_asset_origin() {
+        let url = tauri::Url::parse("tauri://localhost/index.html").unwrap();
+
+        assert!(startup_page_is_trusted(&url));
+    }
+
+    #[test]
+    fn startup_page_should_trust_windows_asset_origin() {
+        let url = tauri::Url::parse("http://tauri.localhost/").unwrap();
+
+        assert!(startup_page_is_trusted(&url));
+    }
+
+    #[test]
+    fn startup_page_should_reject_pi_web_origin() {
+        let url = tauri::Url::parse("http://127.0.0.1:30141/").unwrap();
+
+        assert!(!startup_page_is_trusted(&url));
+    }
 
     #[test]
     fn parse_http_status_should_read_success_code() {

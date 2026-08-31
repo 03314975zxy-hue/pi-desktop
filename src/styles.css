@@ -414,9 +414,22 @@ h1 {
   font-size: 9px;
 }
 
+.maintenance-status {
+  min-height: 20px;
+  margin: 14px 0 0;
+  color: var(--mint-deep);
+  font-size: 11px;
+  font-weight: 650;
+}
+
 .actions {
+  display: flex;
   min-height: 42px;
-  margin-top: 16px;
+  margin-top: 10px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .primary-button {
@@ -432,16 +445,40 @@ h1 {
   transition: transform 150ms ease, background 150ms ease;
 }
 
-.primary-button:hover {
+.primary-button:not(:disabled):hover {
   background: #183f45;
   transform: translateY(-1px);
 }
 
-.primary-button:active {
+.primary-button:not(:disabled):active {
   transform: translateY(0);
 }
 
+.secondary-button {
+  min-width: 180px;
+  padding: 11px 22px;
+  border: 1px solid rgba(36, 76, 82, 0.32);
+  background: rgba(248, 250, 248, 0.82);
+  color: var(--pi-teal);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.secondary-button:not(:disabled):hover {
+  border-color: var(--pi-teal);
+  background: #fff;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
 .primary-button:focus-visible,
+.secondary-button:focus-visible,
 .copy-button:focus-visible {
   outline: 3px solid rgba(231, 167, 92, 0.45);
   outline-offset: 3px;
@@ -680,7 +717,8 @@ html[data-state="error"] .signal__packet {
   .signal__core,
   .signal__orbit,
   .status__pulse,
-  .primary-button {
+  .primary-button,
+  .secondary-button {
     animation: none;
     transition: none;
   }

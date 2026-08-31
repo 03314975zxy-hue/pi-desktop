@@ -8,6 +8,8 @@ const updateCheckMessage = document.querySelector("#update-check-message");
 const commandPanel = document.querySelector("#command-panel");
 const commandList = document.querySelector("#command-list");
 const copyCommandsButton = document.querySelector("#copy-commands");
+const maintenanceStatus = document.querySelector("#maintenance-status");
+const installButton = document.querySelector("#install-button");
 const continueButton = document.querySelector("#continue-button");
 const errorTitle = document.querySelector("#error-title");
 const errorDetails = document.querySelector("#error-details");
@@ -19,12 +21,16 @@ const componentStates = Object.freeze({
   blocked: { label: "需处理", className: "blocked" },
 });
 
-let workspaceUrl = null;
 let commandsToCopy = "";
+let actionPending = false;
 
 function setStatus(message) {
   if (typeof message !== "string" || message.length === 0) return;
   statusText.textContent = message;
+  if (root.dataset.state === "check" && actionPending) {
+    maintenanceStatus.textContent = message;
+    maintenanceStatus.hidden = false;
+  }
 }
 
 function createComponentRow(component) {
@@ -93,33 +99,21 @@ function showEnvironment(report) {
     .join("\r\n");
   commandPanel.hidden = commandsToCopy.length === 0;
 
-  workspaceUrl = validateWorkspaceUrl(report.serverUrl);
-  continueButton.hidden = !report.canContinue || !workspaceUrl;
-  continueButton.textContent = report.continueLabel || "进入工作台";
-  if (!continueButton.hidden) {
-    window.setTimeout(() => continueButton.focus(), 80);
-  }
-}
+  actionPending = false;
+  maintenanceStatus.hidden = true;
+  maintenanceStatus.textContent = "";
 
-function validateWorkspaceUrl(value) {
-  if (typeof value !== "string") return null;
-  try {
-    const url = new URL(value);
-    const port = Number(url.port);
-    const safe =
-      url.protocol === "http:" &&
-      url.hostname === "127.0.0.1" &&
-      Number.isInteger(port) &&
-      port > 0 &&
-      port <= 65535 &&
-      url.username === "" &&
-      url.password === "" &&
-      url.pathname === "/" &&
-      url.search === "" &&
-      url.hash === "";
-    return safe ? url.href : null;
-  } catch {
-    return null;
+  installButton.disabled = false;
+  installButton.hidden = !report.maintenanceAvailable;
+  installButton.textContent = report.maintenanceLabel || "安装或更新组件";
+
+  continueButton.disabled = false;
+  continueButton.hidden = !report.canContinue;
+  continueButton.textContent = report.continueLabel || "进入工作台";
+
+  const focusTarget = installButton.hidden ? continueButton : installButton;
+  if (!focusTarget.hidden) {
+    window.setTimeout(() => focusTarget.focus(), 80);
   }
 }
 
@@ -145,17 +139,50 @@ async function copyCommands() {
 }
 
 function showError(message, details) {
+  actionPending = false;
   root.dataset.state = "error";
   errorTitle.textContent = message || "Pi Desktop 没有成功启动";
   errorDetails.textContent = details || "请退出后重新打开 Pi Desktop。";
+}
+
+function normalizeInvokeError(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.slice(0, 400);
+}
+
+async function invokeUserAction(command, pendingMessage) {
+  if (actionPending) return;
+
+  actionPending = true;
+  installButton.disabled = true;
+  continueButton.disabled = true;
+  maintenanceStatus.textContent = pendingMessage;
+  maintenanceStatus.hidden = false;
+
+  try {
+    const invoke = window.__TAURI__?.core?.invoke;
+    if (typeof invoke !== "function") {
+      throw new Error("桌面接口尚未就绪，请重新打开 Pi Desktop。");
+    }
+    await invoke(command);
+  } catch (error) {
+    actionPending = false;
+    installButton.disabled = false;
+    continueButton.disabled = false;
+    maintenanceStatus.textContent = normalizeInvokeError(error);
+  }
 }
 
 copyCommandsButton.addEventListener("click", () => {
   void copyCommands();
 });
 
+installButton.addEventListener("click", () => {
+  void invokeUserAction("install_components", "正在准备安装或更新组件…");
+});
+
 continueButton.addEventListener("click", () => {
-  if (workspaceUrl) window.location.replace(workspaceUrl);
+  void invokeUserAction("continue_to_workspace", "正在启动本地工作台…");
 });
 
 window.piDesktop = Object.freeze({ setStatus, showEnvironment, showError });

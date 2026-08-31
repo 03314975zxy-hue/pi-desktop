@@ -54,11 +54,16 @@
               <button id="copy-commands" class="copy-button" type="button">复制全部</button>
             </div>
             <div id="command-list" class="command-list"></div>
-            <p class="command-panel__hint">执行完成后，关闭并重新打开 Pi Desktop。</p>
+            <p class="command-panel__hint">如果一键处理失败，可以复制这些备用命令手动执行。</p>
           </section>
 
+          <p id="maintenance-status" class="maintenance-status" role="status" hidden></p>
+
           <div class="actions">
-            <button id="continue-button" class="primary-button" type="button" hidden>
+            <button id="install-button" class="primary-button" type="button" hidden>
+              安装缺失组件
+            </button>
+            <button id="continue-button" class="secondary-button" type="button" hidden>
               进入工作台
             </button>
           </div>

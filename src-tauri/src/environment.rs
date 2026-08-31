@@ -63,12 +63,12 @@ pub(crate) enum MaintenanceAction {
 impl MaintenanceAction {
     pub(crate) const fn status_message(self) -> &'static str {
         match self {
-            Self::InstallNode => "正在自动安装 Node.js",
-            Self::UpdateNode => "正在自动更新 Node.js",
-            Self::InstallPi => "正在自动安装 Pi",
-            Self::UpdatePi => "正在自动更新 Pi",
-            Self::InstallPiWeb => "正在自动安装 Pi Web",
-            Self::UpdatePiWeb => "正在自动更新 Pi Web",
+            Self::InstallNode => "正在安装 Node.js",
+            Self::UpdateNode => "正在更新 Node.js",
+            Self::InstallPi => "正在安装 Pi",
+            Self::UpdatePi => "正在更新 Pi",
+            Self::InstallPiWeb => "正在安装 Pi Web",
+            Self::UpdatePiWeb => "正在更新 Pi Web",
         }
     }
 
@@ -95,7 +95,8 @@ pub(crate) struct EnvironmentReport {
     pub(crate) update_check_message: String,
     pub(crate) can_continue: bool,
     pub(crate) continue_label: String,
-    pub(crate) server_url: Option<String>,
+    pub(crate) maintenance_available: bool,
+    pub(crate) maintenance_label: String,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -262,7 +263,14 @@ pub(crate) fn inspect(state_path: &Path) -> Inspection {
         diagnostics.push(format!("无法保存首次启动状态: {error:#}"));
     }
 
-    let (title, message) = report_copy(first_run, can_continue, pi.is_some(), updates_available);
+    let maintenance_label = maintenance_button_label(&maintenance_actions);
+    let (title, message) = report_copy(
+        first_run,
+        can_continue,
+        pi.is_some(),
+        updates_available,
+        maintenance_label,
+    );
     let commands = suggested_commands(&node_component, &pi_component, &pi_web_component);
     let continue_label = if updates_available {
         "稍后更新，进入工作台"
@@ -291,7 +299,8 @@ pub(crate) fn inspect(state_path: &Path) -> Inspection {
             update_check_message,
             can_continue,
             continue_label,
-            server_url: None,
+            maintenance_available: !maintenance_actions.is_empty(),
+            maintenance_label: maintenance_label.to_owned(),
         },
         maintenance_actions,
         should_pause,
@@ -301,6 +310,32 @@ pub(crate) fn inspect(state_path: &Path) -> Inspection {
 
 fn startup_should_pause(all_setup: bool, updates_available: bool) -> bool {
     !all_setup || updates_available
+}
+
+fn maintenance_button_label(actions: &[MaintenanceAction]) -> &'static str {
+    let has_install = actions.iter().any(|action| {
+        matches!(
+            action,
+            MaintenanceAction::InstallNode
+                | MaintenanceAction::InstallPi
+                | MaintenanceAction::InstallPiWeb
+        )
+    });
+    let has_update = actions.iter().any(|action| {
+        matches!(
+            action,
+            MaintenanceAction::UpdateNode
+                | MaintenanceAction::UpdatePi
+                | MaintenanceAction::UpdatePiWeb
+        )
+    });
+
+    match (has_install, has_update) {
+        (true, true) => "安装并更新组件",
+        (true, false) => "安装缺失组件",
+        (false, true) => "更新组件",
+        (false, false) => "",
+    }
 }
 
 fn planned_maintenance_actions(
@@ -369,7 +404,7 @@ fn run_node_maintenance(action: MaintenanceAction) -> Result<String> {
 }
 
 fn run_npm_maintenance(action: MaintenanceAction) -> Result<String> {
-    let node = resolve_node().context("自动安装或更新 npm 包时未找到 Node.js")?;
+    let node = resolve_node().context("安装或更新 npm 包时未找到 Node.js")?;
     let npm_cli = resolve_npm_cli(&node).ok_or_else(|| anyhow!("未找到 npm CLI"))?;
     let package = match action {
         MaintenanceAction::InstallPi | MaintenanceAction::UpdatePi => PI_LATEST_SPEC,
@@ -438,23 +473,24 @@ fn report_copy(
     can_continue: bool,
     pi_installed: bool,
     updates_available: bool,
+    maintenance_label: &str,
 ) -> (String, String) {
     if !can_continue {
         return (
-            "还差一步".to_owned(),
-            "请先补齐必要组件，然后重新打开 Pi Desktop。".to_owned(),
+            "检测到缺失组件".to_owned(),
+            format!("点击下方“{maintenance_label}”后，Pi Desktop 才会开始处理。"),
         );
     }
     if !pi_installed {
         return (
             "尚未检测到 Pi".to_owned(),
-            "Pi Web 可以运行，但建议先部署终端版 Pi，以便两种界面共用完整能力。".to_owned(),
+            format!("Pi Web 可以运行；点击“{maintenance_label}”可安装 Pi，也可以暂时进入工作台。"),
         );
     }
     if updates_available {
         return (
             "发现可用更新".to_owned(),
-            "可以先进入工作台，也可以复制下方命令完成更新后重新打开。".to_owned(),
+            format!("点击“{maintenance_label}”确认更新，或暂时进入工作台。"),
         );
     }
     if first_run {
@@ -623,7 +659,7 @@ fn resolve_winget() -> Result<PathBuf> {
     candidates
         .into_iter()
         .find(|candidate| candidate.is_file())
-        .ok_or_else(|| anyhow!("未找到 winget，无法自动安装或更新 Node.js"))
+        .ok_or_else(|| anyhow!("未找到 winget，无法安装或更新 Node.js"))
 }
 
 fn resolve_node() -> Result<PathBuf> {
@@ -672,10 +708,16 @@ fn find_package(
     package_path: &str,
     require_pi_web_build: bool,
 ) -> Option<PackageInstall> {
-    let mut candidates = Vec::new();
     if let Some(override_path) = env::var_os(override_variable) {
-        candidates.push(PathBuf::from(override_path));
+        return validate_package(
+            &PathBuf::from(override_path),
+            expected_name,
+            require_pi_web_build,
+        )
+        .ok();
     }
+
+    let mut candidates = Vec::new();
     if let Some(app_data) = env::var_os("APPDATA") {
         candidates.push(
             PathBuf::from(app_data)
@@ -875,8 +917,9 @@ mod tests {
     use semver::Version;
 
     use super::{
-        node_version_is_supported, package_component, planned_maintenance_actions,
-        startup_should_pause, version_is_newer, ComponentState, MaintenanceAction, PackageInstall,
+        maintenance_button_label, node_version_is_supported, package_component,
+        planned_maintenance_actions, startup_should_pause, version_is_newer, ComponentState,
+        MaintenanceAction, PackageInstall,
     };
     use std::path::PathBuf;
 
@@ -901,6 +944,30 @@ mod tests {
                 MaintenanceAction::InstallPiWeb,
             ]
         );
+    }
+
+    #[test]
+    fn maintenance_button_should_offer_install_for_missing_components() {
+        let label = maintenance_button_label(&[MaintenanceAction::InstallPiWeb]);
+
+        assert_eq!(label, "安装缺失组件");
+    }
+
+    #[test]
+    fn maintenance_button_should_offer_update_for_outdated_components() {
+        let label = maintenance_button_label(&[MaintenanceAction::UpdatePiWeb]);
+
+        assert_eq!(label, "更新组件");
+    }
+
+    #[test]
+    fn maintenance_button_should_describe_mixed_actions() {
+        let label = maintenance_button_label(&[
+            MaintenanceAction::InstallPi,
+            MaintenanceAction::UpdatePiWeb,
+        ]);
+
+        assert_eq!(label, "安装并更新组件");
     }
 
     #[test]
