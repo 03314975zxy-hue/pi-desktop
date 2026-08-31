@@ -4,7 +4,7 @@
 
 一个基于 [Pi Web](https://github.com/agegr/pi-web) 的非官方轻量 Windows 桌面程序。
 
-Pi Desktop 不内置 Pi Web，而是在本机启动全局安装的 Pi Web，并通过独立桌面窗口打开。
+Pi Desktop 不将 Pi Web 打包进安装程序，而是检测并启动本机全局安装的 Pi Web；缺失或有更新时会提供相应的安装或更新命令。
 
 ## 下载
 
