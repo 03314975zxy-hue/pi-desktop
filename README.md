@@ -6,6 +6,12 @@ An unofficial, lightweight Windows desktop wrapper for [Pi Web](https://github.c
 
 Pi Desktop does not bundle Pi Web. It starts the globally installed Pi Web package on your computer and opens it in a dedicated desktop window.
 
+## Download
+
+Download the latest Windows x64 installer from [GitHub Releases](https://github.com/zxy-labs/pi-desktop/releases/latest).
+
+The installer is currently unsigned, so Windows SmartScreen may show an unknown publisher warning.
+
 ## Features
 
 - Checks Node.js, Pi, Pi Web, and available updates at startup

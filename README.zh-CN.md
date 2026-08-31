@@ -6,6 +6,12 @@
 
 Pi Desktop 不内置 Pi Web，而是在本机启动全局安装的 Pi Web，并通过独立桌面窗口打开。
 
+## 下载
+
+从 [GitHub Releases](https://github.com/zxy-labs/pi-desktop/releases/latest) 下载最新的 Windows x64 安装包。
+
+安装包目前尚未签名，Windows SmartScreen 可能显示“未知发布者”提示。
+
 ## 功能
 
 - 启动时检查 Node.js、Pi、Pi Web 及可用更新
